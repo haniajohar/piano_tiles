@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Virtuoso Tiles - Creative Grand Piano Experience</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎹</text></svg>">
+</head>
+<body class="theme-obsidian">
+
+<div id="app-container">
+    <!-- Main Render Canvas -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- In-Game HUD -->
+    <div id="game-hud">
+        <div class="hud-top-row">
+            <div class="hud-score-box">
+                <span class="hud-score-label">Score</span>
+                <span class="hud-score-value" id="hud-score">0</span>
+            </div>
+            <div class="hud-combo-badge" id="hud-combo">COMBO x0</div>
+            <div class="hud-actions">
+                <button class="icon-btn" id="btn-hud-mute" title="Mute/Unmute">🔊</button>
+                <button class="icon-btn" id="btn-hud-pause" title="Pause Game">⏸</button>
+            </div>
+        </div>
+
+        <div class="hud-progress-wrap">
+            <div class="hud-progress-track">
+                <div class="hud-progress-fill" id="hud-progress-fill"></div>
+            </div>
+            <div class="hud-star-markers">
+                <span class="star-mark" id="star-mark-1">★</span>
+                <span class="star-mark" id="star-mark-2">★</span>
+                <span class="star-mark" id="star-mark-3">★</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bottom Lane Key Hints (for Desktop Keyboard & Touch Visuals) -->
+    <div class="lane-keys-overlay" id="lane-keys">
+        <div class="lane-key-chip" id="key-chip-0">D</div>
+        <div class="lane-key-chip" id="key-chip-1">F</div>
+        <div class="lane-key-chip" id="key-chip-2">J</div>
+        <div class="lane-key-chip" id="key-chip-3">K</div>
+    </div>
+
+    <!-- Screen 1: Song Selection Menu -->
+    <div class="screen-overlay active" id="screen-menu">
+        <div class="app-header">
+            <div class="brand-title">
+                <span style="font-size: 26px;">🎹</span>
+                <div>
+                    <h1>Virtuoso Tiles</h1>
+                    <span style="font-size: 11px; color: var(--text-secondary); letter-spacing: 1px;">THE GRAND PIANO EXPERIENCE</span>
+                </div>
+            </div>
+            <div class="header-controls">
+                <button class="icon-btn" id="btn-open-settings" title="Settings">⚙️</button>
+            </div>
+        </div>
+
+        <div class="section-title">Select Classical Masterpiece</div>
+        <div class="song-list-scroll" id="song-list-container">
+            <!-- Dynamically populated from songs.js -->
+        </div>
+
+        <!-- Zen / Practice Mode Toggle -->
+        <div class="zen-banner">
+            <div class="zen-text">
+                <h4>Zen Practice Mode</h4>
+                <p>Never game over on miss. Relax and play at your pace.</p>
+            </div>
+            <label class="switch">
+                <input type="checkbox" id="zen-mode-toggle">
+                <span class="slider"></span>
+            </label>
+        </div>
+    </div>
+
+    <!-- Screen 2: Pause Menu -->
+    <div class="screen-overlay" id="screen-pause">
+        <div class="dialog-center">
+            <div class="dialog-badge-icon">⏸️</div>
+            <h2 class="dialog-title">Game Paused</h2>
+            <p class="dialog-subtitle">Catch your breath, Maestro.</p>
+            <div class="dialog-buttons">
+                <button class="btn-primary" id="btn-resume">Resume Playing</button>
+                <button class="btn-secondary" id="btn-restart">Restart Song</button>
+                <button class="btn-secondary" id="btn-quit">Back to Menu</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Screen 3: Game Over Modal -->
+    <div class="screen-overlay" id="screen-gameover">
+        <div class="dialog-center">
+            <div class="dialog-badge-icon">🥀</div>
+            <h2 class="dialog-title">Performance Ended</h2>
+            <p class="dialog-subtitle" id="gameover-reason">You missed a tile!</p>
+            <div class="stats-grid">
+                <div class="stat-item">
+                    <span class="stat-value" id="gameover-score">0</span>
+                    <span class="stat-label">Final Score</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-value" id="gameover-combo">0</span>
+                    <span class="stat-label">Max Streak</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-value" id="gameover-progress">0%</span>
+                    <span class="stat-label">Completed</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-value" id="gameover-highscore">0</span>
+                    <span class="stat-label">Best Score</span>
+                </div>
+            </div>
+            <div class="dialog-buttons">
+                <button class="btn-primary" id="btn-retry">Try Again</button>
+                <button class="btn-secondary" id="btn-gameover-menu">Song Selection</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Screen 4: Victory Modal -->
+    <div class="screen-overlay" id="screen-victory">
+        <div class="dialog-center">
+            <div class="dialog-badge-icon">👑</div>
+            <h2 class="dialog-title">Masterpiece Completed!</h2>
+            <p class="dialog-subtitle" id="victory-stars" style="font-size: 28px; color: #ffd700; margin-bottom: 12px;">★★★</p>
+            <div class="stats-grid">
+                <div class="stat-item">
+                    <span class="stat-value" id="victory-score">0</span>
+                    <span class="stat-label">Score</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-value" id="victory-accuracy">100%</span>
+                    <span class="stat-label">Accuracy</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-value" id="victory-maxcombo">0</span>
+                    <span class="stat-label">Max Streak</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-value" id="victory-rating">S+</span>
+                    <span class="stat-label">Rating</span>
+                </div>
+            </div>
+            <div class="dialog-buttons">
+                <button class="btn-primary" id="btn-next-song">Next Masterpiece</button>
+                <button class="btn-secondary" id="btn-victory-replay">Replay Song</button>
+                <button class="btn-secondary" id="btn-victory-menu">Song Menu</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Screen 5: Settings Modal -->
+    <div class="screen-overlay" id="screen-settings">
+        <div class="app-header">
+            <div class="brand-title">
+                <h2>Settings</h2>
+            </div>
+            <button class="icon-btn" id="btn-close-settings">✕</button>
+        </div>
+
+        <div class="settings-group">
+            <h4>Concert Visual Theme</h4>
+            <div class="theme-options">
+                <button class="theme-btn active" data-theme="theme-obsidian">🏛️ Obsidian Gold</button>
+                <button class="theme-btn" data-theme="theme-cyber">⚡ Cyber Neon</button>
+                <button class="theme-btn" data-theme="theme-sakura">🌸 Sakura Zen</button>
+                <button class="theme-btn" data-theme="theme-monochrome">🎹 Monochrome</button>
+            </div>
+        </div>
+
+        <div class="settings-group">
+            <h4>Master Volume</h4>
+            <div class="volume-slider-row">
+                <span>🔈</span>
+                <input type="range" id="volume-slider" min="0" max="1" step="0.05" value="0.85">
+                <span>🔊</span>
+            </div>
+        </div>
+
+        <div class="settings-group">
+            <h4>Keyboard Controls</h4>
+            <p style="font-size: 12px; color: var(--text-secondary); margin-bottom: 10px;">
+                Click any key input and press your desired key on the keyboard:
+            </p>
+            <div class="keys-grid">
+                <input class="key-input" id="keybind-0" maxlength="1" value="D" readonly>
+                <input class="key-input" id="keybind-1" maxlength="1" value="F" readonly>
+                <input class="key-input" id="keybind-2" maxlength="1" value="J" readonly>
+                <input class="key-input" id="keybind-3" maxlength="1" value="K" readonly>
+            </div>
+            <div style="display: flex; gap: 8px; margin-top: 10px;">
+                <button class="btn-secondary" style="flex:1; padding: 8px;" id="btn-preset-dfjk">Preset D-F-J-K</button>
+                <button class="btn-secondary" style="flex:1; padding: 8px;" id="btn-preset-asdf">Preset A-S-K-L</button>
+            </div>
+        </div>
+
+        <div class="settings-group">
+            <h4>Keyboard & Mouse Hints</h4>
+            <p style="font-size: 12px; color: var(--text-secondary); line-height: 1.5;">
+                • Press keys or click/tap lanes when tiles enter the judgment zone.<br>
+                • For <strong>long / glowing tiles</strong>, hold the key/click until the trail ends!<br>
+                • Avoid tapping empty lanes to prevent performance cutoff.
+            </p>
+        </div>
+    </div>
+</div>
+
+<!-- Audio Engine & Songs Database -->
+<script src="audio.js"></script>
+<script src="songs.js"></script>
+<!-- Core Game Loop & Interaction System -->
+<script src="game.js"></script>
+</body>
+</html>
