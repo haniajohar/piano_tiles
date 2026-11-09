@@ -1,16 +1,19 @@
 /**
  * Virtuoso Tiles - Core Game Engine
- * Manages game loop, physics, input multiplexing, particle systems,
- * collision hit detection, hold-note tracking, dynamic theme rendering, and UI transitions.
+ * Fully responsive, high-performance rhythm game loop with multi-input multiplexing,
+ * dynamic theme rendering, acoustic synthesizer binding, and hold-note physics.
  */
 
 const THEME_PALETTES = {
     'theme-obsidian': {
         tileBg: ['#222533', '#161822', '#0c0d12'],
-        tileBorder: 'rgba(212, 175, 55, 0.5)',
-        tileGlow: 'rgba(212, 175, 55, 0.6)',
+        tileBorder: '#d4af37',
+        tileGlow: 'rgba(212, 175, 55, 0.45)',
+        laneGlowStart: 'rgba(212, 175, 55, 0.12)',
+        laneGlowEnd: 'rgba(212, 175, 55, 0.38)',
         holdGrad: ['#ffd700', '#d4af37', '#2c220a'],
         accent: '#d4af37',
+        accentRgb: '212, 175, 55',
         lineColor: 'rgba(212, 175, 55, 0.85)',
         laneDivide: 'rgba(255, 255, 255, 0.08)',
         watermark: 'rgba(255, 255, 255, 0.25)'
@@ -18,9 +21,12 @@ const THEME_PALETTES = {
     'theme-cyber': {
         tileBg: ['#1d1435', '#120b24', '#090514'],
         tileBorder: '#00f2fe',
-        tileGlow: 'rgba(0, 242, 254, 0.8)',
+        tileGlow: 'rgba(0, 242, 254, 0.65)',
+        laneGlowStart: 'rgba(0, 242, 254, 0.15)',
+        laneGlowEnd: 'rgba(0, 242, 254, 0.45)',
         holdGrad: ['#00f2fe', '#4facfe', '#120b24'],
         accent: '#00f2fe',
+        accentRgb: '0, 242, 254',
         lineColor: 'rgba(0, 242, 254, 0.9)',
         laneDivide: 'rgba(0, 242, 254, 0.18)',
         watermark: 'rgba(0, 242, 254, 0.4)'
@@ -28,22 +34,28 @@ const THEME_PALETTES = {
     'theme-sakura': {
         tileBg: ['#382d3e', '#261c2b', '#18121c'],
         tileBorder: '#ffb7c5',
-        tileGlow: 'rgba(255, 183, 197, 0.7)',
+        tileGlow: 'rgba(255, 183, 197, 0.55)',
+        laneGlowStart: 'rgba(255, 183, 197, 0.15)',
+        laneGlowEnd: 'rgba(255, 183, 197, 0.45)',
         holdGrad: ['#ff758c', '#ff7eb3', '#261c2b'],
         accent: '#ffb7c5',
+        accentRgb: '255, 183, 197',
         lineColor: 'rgba(255, 183, 197, 0.85)',
         laneDivide: 'rgba(255, 183, 197, 0.15)',
         watermark: 'rgba(255, 183, 197, 0.4)'
     },
     'theme-monochrome': {
-        tileBg: ['#222222', '#111111', '#000000'],
-        tileBorder: '#555555',
-        tileGlow: 'rgba(0, 0, 0, 0.5)',
+        tileBg: ['#252525', '#151515', '#080808'],
+        tileBorder: '#666666',
+        tileGlow: 'rgba(255, 255, 255, 0.3)',
+        laneGlowStart: 'rgba(255, 255, 255, 0.1)',
+        laneGlowEnd: 'rgba(255, 255, 255, 0.32)',
         holdGrad: ['#666666', '#333333', '#111111'],
-        accent: '#111111',
-        lineColor: 'rgba(0, 0, 0, 0.75)',
-        laneDivide: 'rgba(0, 0, 0, 0.15)',
-        watermark: 'rgba(255, 255, 255, 0.2)'
+        accent: '#ffffff',
+        accentRgb: '255, 255, 255',
+        lineColor: 'rgba(255, 255, 255, 0.75)',
+        laneDivide: 'rgba(255, 255, 255, 0.12)',
+        watermark: 'rgba(255, 255, 255, 0.22)'
     }
 };
 
@@ -55,7 +67,7 @@ class VirtuosoGame {
         // State Machine
         this.STATE = {
             MENU: 'MENU',
-            READY: 'READY',       // First tile waiting to be tapped to start song
+            READY: 'READY',       // First tile parked waiting to be tapped
             PLAYING: 'PLAYING',
             PAUSED: 'PAUSED',
             GAMEOVER: 'GAMEOVER',
@@ -162,7 +174,6 @@ class VirtuosoGame {
         this.activeTheme = themeName;
         localStorage.setItem('virtuoso_theme', themeName);
 
-        // Update active class on settings buttons
         document.querySelectorAll('.theme-btn').forEach(btn => {
             btn.classList.toggle('active', btn.dataset.theme === themeName);
         });
@@ -174,14 +185,14 @@ class VirtuosoGame {
             this.width = rect.width;
             this.height = rect.height;
 
-            this.canvas.width = this.width * this.dpr;
-            this.canvas.height = this.height * this.dpr;
+            this.canvas.width = Math.floor(this.width * this.dpr);
+            this.canvas.height = Math.floor(this.height * this.dpr);
 
             this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
             this.laneWidth = this.width / this.numLanes;
-            // Judgment line ~ 80% from top
-            this.judgmentLineY = this.height - 110;
+            // Judgment line parked ~100px from container bottom
+            this.judgmentLineY = this.height - 100;
             this.standardTileHeight = Math.max(110, Math.min(160, this.height * 0.18));
         };
 
@@ -194,7 +205,7 @@ class VirtuosoGame {
         if (!container) return;
         container.innerHTML = '';
 
-        // Add Endless Mode Option at top
+        // 1. Endless Mode Card
         const endlessCard = document.createElement('div');
         endlessCard.className = 'song-card';
         endlessCard.style.setProperty('--card-color', '#ff007f');
@@ -202,10 +213,10 @@ class VirtuosoGame {
         endlessCard.innerHTML = `
             <div class="song-info">
                 <h3>⚡ Endless Maestro</h3>
-                <p>Infinite accelerating classical motifs. Test your reflex limit!</p>
+                <p>Infinite accelerating classical motifs</p>
                 <div class="song-meta-row">
                     <span class="badge badge-maestro">ENDLESS</span>
-                    <span class="song-stats">Best Score: ${endlessHighScore}</span>
+                    <span class="song-stats">Best: ${endlessHighScore}</span>
                 </div>
             </div>
             <div class="song-card-action">
@@ -217,7 +228,7 @@ class VirtuosoGame {
         });
         container.appendChild(endlessCard);
 
-        // Add Catalog Songs
+        // 2. Catalog Songs
         SONGS_DATABASE.forEach(song => {
             const card = document.createElement('div');
             card.className = 'song-card';
@@ -258,7 +269,6 @@ class VirtuosoGame {
     _bindUIEvents() {
         // Keyboard inputs
         window.addEventListener('keydown', (e) => {
-            // Check if key binding modal is active
             if (this._listeningForKeyIndex !== undefined) {
                 this._handleKeyRemap(e);
                 return;
@@ -272,7 +282,6 @@ class VirtuosoGame {
                 this._handleLanePress(laneIndex);
             }
 
-            // Pause toggle with Escape or Space
             if ((e.code === 'Escape' || e.code === 'Space') && (this.currentState === this.STATE.PLAYING || this.currentState === this.STATE.PAUSED)) {
                 this.togglePause();
             }
@@ -285,7 +294,7 @@ class VirtuosoGame {
             }
         });
 
-        // Pointer / Touch / Mouse interactions on Canvas
+        // Pointer / Touch / Mouse on Canvas
         this.canvas.addEventListener('pointerdown', (e) => {
             if (this.currentState !== this.STATE.PLAYING && this.currentState !== this.STATE.READY) return;
             const rect = this.canvas.getBoundingClientRect();
@@ -306,6 +315,26 @@ class VirtuosoGame {
 
         this.canvas.addEventListener('pointerup', pointerEnd);
         this.canvas.addEventListener('pointercancel', pointerEnd);
+
+        // Direct clicks/touches on bottom lane key chips
+        for (let i = 0; i < 4; i++) {
+            const chip = document.getElementById(`key-chip-${i}`);
+            if (chip) {
+                chip.style.pointerEvents = 'auto';
+                chip.addEventListener('pointerdown', (e) => {
+                    e.stopPropagation();
+                    if (this.currentState !== this.STATE.PLAYING && this.currentState !== this.STATE.READY) return;
+                    this.activePointers.set(e.pointerId, i);
+                    this._handleLanePress(i);
+                });
+                chip.addEventListener('pointerup', (e) => {
+                    pointerEnd(e);
+                });
+                chip.addEventListener('pointercancel', (e) => {
+                    pointerEnd(e);
+                });
+            }
+        }
 
         // Zen Mode Toggle
         const zenToggle = document.getElementById('zen-mode-toggle');
@@ -444,7 +473,7 @@ class VirtuosoGame {
         this._closeAllOverlays();
         document.getElementById('screen-menu').classList.add('active');
         document.getElementById('game-hud').classList.remove('active');
-        this._populateSongList(); // Refresh high scores & stars
+        this._populateSongList();
     }
 
     togglePause() {
@@ -459,7 +488,7 @@ class VirtuosoGame {
     }
 
     // ==========================================
-    // Gameplay Lifecycle & Start Tile
+    // Gameplay Lifecycle & Start Runway
     // ==========================================
 
     startSong(song) {
@@ -485,11 +514,8 @@ class VirtuosoGame {
         this.speed = song.speed;
 
         this._updateHUD();
-
-        // Spawn initial runway with the first tile parked at judgment line
         this._spawnInitialRunway();
 
-        // Enter READY state (waits for player to tap the start tile)
         this.currentState = this.STATE.READY;
         this.lastFrameTime = performance.now();
     }
@@ -530,11 +556,11 @@ class VirtuosoGame {
     }
 
     _spawnInitialRunway() {
-        // Place first tile right at the judgment line as the "START" tile
+        // Place first tile right at judgment line as START tile
         const firstTileY = this.judgmentLineY - this.standardTileHeight;
-        this._spawnNextTile(firstTileY, true); // isStartTile = true
+        this._spawnNextTile(firstTileY, true);
 
-        // Spawn subsequent tiles stacked above it
+        // Spawn next 4 tiles staggered above it
         let currentY = firstTileY;
         for (let i = 1; i < 5; i++) {
             const nextNote = this.isEndlessMode 
@@ -561,13 +587,11 @@ class VirtuosoGame {
             noteData = this.songNotes[this.nextNoteIndex];
         }
 
-        // Calculate tile height: hold tiles are longer
         let tileHeight = this.standardTileHeight;
         if (noteData.isHold) {
             tileHeight = Math.max(this.standardTileHeight * 1.8, (noteData.holdLength || 1.5) * (this.speed * 0.4));
         }
 
-        // Determine Y position (placed smoothly above topmost active tile)
         let topY = forcedY;
         if (topY === null) {
             if (this.activeTiles.length > 0) {
@@ -589,7 +613,7 @@ class VirtuosoGame {
             holdLength: noteData.holdLength || 1.0,
             isGold: !!noteData.isGold,
             isStart: isStart,
-            state: 'active', // 'active' | 'holding' | 'completed' | 'missed'
+            state: 'active',
             holdProgress: 0,
             voiceHandle: null
         };
@@ -611,45 +635,47 @@ class VirtuosoGame {
         const candidates = this.activeTiles.filter(t => t.lane === lane && (t.state === 'active' || t.state === 'holding'));
 
         if (candidates.length === 0) {
-            // Empty lane tapped
             this._handleEmptyTap(lane);
             return;
         }
 
-        // Sort candidates so the lowest one on screen (largest y + height) is evaluated first
+        // Sort so the lowest one on screen (largest y + height) is hit first
         candidates.sort((a, b) => (b.y + b.height) - (a.y + a.height));
         const targetTile = candidates[0];
 
-        // If in READY state: player is tapping the first tile to begin the game
+        // If in READY state: player taps the first START tile to begin scrolling
         if (this.currentState === this.STATE.READY) {
             if (targetTile.isStart) {
                 this.currentState = this.STATE.PLAYING;
                 this.lastFrameTime = performance.now();
             } else {
-                // Tapped wrong lane before starting
                 this._handleEmptyTap(lane);
                 return;
             }
         }
 
-        // Proximity to judgment line
+        const tileTop = targetTile.y;
         const tileBottom = targetTile.y + targetTile.height;
-        const dist = Math.abs(tileBottom - this.judgmentLineY);
+        const timingDiff = tileBottom - this.judgmentLineY;
+        const absDiff = Math.abs(timingDiff);
 
-        // Hit Window Thresholds
-        const perfectWindow = 48;
-        const greatWindow = 90;
-        const goodWindow = 145;
+        // Musical hit windows
+        const perfectWindow = 65;
+        const greatWindow = 125;
+        const goodWindow = 180;
 
-        if (dist <= goodWindow) {
+        // Valid if bottom is near judgment line, OR if hold tile is currently crossing the line
+        const isCrossing = targetTile.isHold && tileBottom >= this.judgmentLineY && tileTop <= this.judgmentLineY;
+
+        if (absDiff <= goodWindow || isCrossing) {
             let judgment = 'GOOD';
             let baseScore = 50;
 
-            if (dist <= perfectWindow) {
+            if (absDiff <= perfectWindow) {
                 judgment = 'PERFECT!';
                 baseScore = 300;
                 this.perfectCount++;
-            } else if (dist <= greatWindow) {
+            } else if (absDiff <= greatWindow) {
                 judgment = 'GREAT!';
                 baseScore = 150;
                 this.greatCount++;
@@ -659,14 +685,12 @@ class VirtuosoGame {
 
             if (targetTile.isGold) baseScore *= 2;
 
-            // Handle Hold tile vs Tap tile
             if (targetTile.isHold) {
                 targetTile.state = 'holding';
                 const voice = window.audioEngine.playNote(targetTile.note, targetTile.holdLength * 1.5, 0.9, true);
                 targetTile.voiceHandle = voice;
                 this.activeHoldVoices[lane] = { tile: targetTile, voiceHandle: voice };
             } else {
-                // Tap tile: completes immediately
                 targetTile.state = 'completed';
                 window.audioEngine.playNote(targetTile.note, targetTile.duration * 1.6, 0.85);
                 this.completedNotesCount++;
@@ -681,14 +705,16 @@ class VirtuosoGame {
 
             // Visual feedback
             this._spawnHitParticles(lane, this.judgmentLineY, targetTile.isGold);
-            this._spawnFloatingText(lane, judgment, dist <= perfectWindow ? '#ffd700' : '#00f2fe');
+            this._spawnFloatingText(lane, judgment, absDiff <= perfectWindow ? '#ffd700' : '#00f2fe');
             this._punchComboBadge();
             this._updateHUD();
 
-            // Progress check for song victory
             this._checkProgress();
-        } else if (tileBottom < this.judgmentLineY - 145) {
+        } else if (tileBottom < this.judgmentLineY - goodWindow) {
             // Tapped too early
+            this._handleEmptyTap(lane);
+        } else {
+            // Tapped too late
             this._handleEmptyTap(lane);
         }
     }
@@ -697,7 +723,6 @@ class VirtuosoGame {
         this.lanePressState[lane] = false;
         this._animateKeyChip(lane, false);
 
-        // If a hold note was active on this lane, release audio & conclude tile
         const activeHold = this.activeHoldVoices[lane];
         if (activeHold) {
             const { tile, voiceHandle } = activeHold;
@@ -707,7 +732,6 @@ class VirtuosoGame {
                 tile.state = 'completed';
                 this.completedNotesCount++;
 
-                // Did the player hold until near the top?
                 if (tile.y >= this.judgmentLineY - 60) {
                     this._spawnFloatingText(lane, 'PERFECT HOLD!', '#ffd700');
                     this.score += 200;
@@ -722,11 +746,8 @@ class VirtuosoGame {
     }
 
     _handleEmptyTap(lane) {
-        if (this.isZenMode) {
-            return;
-        }
+        if (this.isZenMode) return;
 
-        // Punish empty tap: screen shake, dissonant buzzer, and game over!
         this._triggerCameraShake(16, 0.45);
         window.audioEngine.playErrorSound();
         this._showGameOver('Tapped empty lane!');
@@ -758,7 +779,7 @@ class VirtuosoGame {
     // ==========================================
 
     _gameLoop(timestamp) {
-        const delta = Math.min(0.08, (timestamp - this.lastFrameTime) / 1000); // seconds
+        const delta = Math.min(0.08, (timestamp - this.lastFrameTime) / 1000);
         this.lastFrameTime = timestamp;
 
         if (this.currentState === this.STATE.PLAYING) {
@@ -770,12 +791,10 @@ class VirtuosoGame {
     }
 
     _update(delta) {
-        // Accelerate speed gradually in endless mode
         if (this.isEndlessMode) {
             this.speed += delta * 4;
         }
 
-        // Camera Shake decay
         if (this.shakeTimer > 0) {
             this.shakeTimer -= delta;
             if (this.shakeTimer <= 0) this.shakeMagnitude = 0;
@@ -786,7 +805,6 @@ class VirtuosoGame {
             const tile = this.activeTiles[i];
             tile.y += this.speed * delta;
 
-            // If tile is in 'holding' state
             if (tile.state === 'holding') {
                 if (Math.random() < 0.6) {
                     this._spawnHitParticles(tile.lane, this.judgmentLineY, tile.isGold, 2);
@@ -794,7 +812,6 @@ class VirtuosoGame {
                 this.score += Math.round(delta * 220);
                 this._updateHUD();
 
-                // Check if top of hold tile has scrolled past judgment line
                 if (tile.y >= this.judgmentLineY) {
                     tile.state = 'completed';
                     if (tile.voiceHandle) tile.voiceHandle.release();
@@ -807,7 +824,7 @@ class VirtuosoGame {
 
             // Check if active tile fell completely past judgment line without being tapped
             if (tile.state === 'active') {
-                if (tile.y > this.judgmentLineY + 60) {
+                if (tile.y > this.judgmentLineY + 50) {
                     tile.state = 'missed';
                     this.missCount++;
                     this.combo = 0;
@@ -819,7 +836,6 @@ class VirtuosoGame {
                         this._showGameOver('Tile missed!');
                         return;
                     } else {
-                        // In Zen mode, play soft low note and let it pass peacefully
                         window.audioEngine.playNote('C3', 0.5, 0.3);
                         this._spawnFloatingText(tile.lane, 'MISSED', '#ef4444');
                     }
@@ -827,10 +843,10 @@ class VirtuosoGame {
             }
         }
 
-        // Remove fully offscreen completed/missed tiles
+        // Remove offscreen tiles
         this.activeTiles = this.activeTiles.filter(t => t.y < this.height + 150);
 
-        // Spawn new tiles to keep the runway populated
+        // Populate runway ahead
         const highestTileY = this.activeTiles.length > 0 
             ? Math.min(...this.activeTiles.map(t => t.y)) 
             : 0;
@@ -839,7 +855,7 @@ class VirtuosoGame {
             this._spawnNextTile();
         }
 
-        // Update Particles
+        // Particles
         for (let i = this.particles.length - 1; i >= 0; i--) {
             const p = this.particles[i];
             p.x += p.vx * delta * 60;
@@ -850,7 +866,7 @@ class VirtuosoGame {
             }
         }
 
-        // Update Floating Texts
+        // Floating texts
         for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
             const ft = this.floatingTexts[i];
             ft.y -= 40 * delta;
@@ -861,7 +877,7 @@ class VirtuosoGame {
             }
         }
 
-        // Update Lane Ripples
+        // Lane Ripples
         for (let i = this.laneRipples.length - 1; i >= 0; i--) {
             const rip = this.laneRipples[i];
             rip.radius += 180 * delta;
@@ -875,7 +891,6 @@ class VirtuosoGame {
     _checkProgress() {
         if (this.isEndlessMode) return;
 
-        // Check if all notes in song are completed
         if (this.completedNotesCount >= this.totalNotesInSong && this.activeTiles.every(t => t.state === 'completed' || t.state === 'missed')) {
             setTimeout(() => {
                 this._showVictory();
@@ -890,35 +905,27 @@ class VirtuosoGame {
     _render() {
         this.ctx.save();
 
-        // Apply Camera Shake
         if (this.shakeMagnitude > 0) {
             const ox = (Math.random() * 2 - 1) * this.shakeMagnitude;
             const oy = (Math.random() * 2 - 1) * this.shakeMagnitude;
             this.ctx.translate(ox, oy);
         }
 
-        // Clear canvas
         this.ctx.clearRect(0, 0, this.width, this.height);
 
         const palette = THEME_PALETTES[this.activeTheme] || THEME_PALETTES['theme-obsidian'];
 
-        // Draw Lane Backgrounds & Pressed Lane Glow
         this._renderLanes(palette);
-
-        // Draw Judgment Line
         this._renderJudgmentLine(palette);
-
-        // Draw Tiles
         this._renderTiles(palette);
-
-        // Draw Ripples
         this._renderRipples(palette);
-
-        // Draw Particles
         this._renderParticles();
-
-        // Draw Floating Judgment Texts
         this._renderFloatingTexts();
+
+        // Render Ready Prompt Banner
+        if (this.currentState === this.STATE.READY) {
+            this._renderReadyPrompt(palette);
+        }
 
         this.ctx.restore();
     }
@@ -927,18 +934,18 @@ class VirtuosoGame {
         for (let i = 0; i < this.numLanes; i++) {
             const x = i * this.laneWidth;
 
-            // Lane highlight if key is pressed or lane held
+            // Lane highlight when pressed
             if (this.lanePressState[i]) {
-                const grad = this.ctx.createLinearGradient(0, this.judgmentLineY - 120, 0, this.judgmentLineY + 60);
-                grad.addColorStop(0, 'rgba(0,0,0,0)');
-                grad.addColorStop(0.7, `${palette.tileGlow.replace(')', ', 0.25)')}`);
-                grad.addColorStop(1, `${palette.tileGlow.replace(')', ', 0.45)')}`);
+                const grad = this.ctx.createLinearGradient(0, this.judgmentLineY - 140, 0, this.judgmentLineY + 60);
+                grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+                grad.addColorStop(0.7, palette.laneGlowStart);
+                grad.addColorStop(1, palette.laneGlowEnd);
 
                 this.ctx.fillStyle = grad;
                 this.ctx.fillRect(x, 0, this.laneWidth, this.height);
             }
 
-            // Lane Divider lines
+            // Divider lines
             this.ctx.strokeStyle = palette.laneDivide;
             this.ctx.lineWidth = 1;
             this.ctx.beginPath();
@@ -958,7 +965,6 @@ class VirtuosoGame {
         this.ctx.fillStyle = grad;
         this.ctx.fillRect(0, y - 3, this.width, 6);
 
-        // Glowing node dots at lane intersections
         for (let i = 0; i <= this.numLanes; i++) {
             this.ctx.fillStyle = palette.accent;
             this.ctx.beginPath();
@@ -976,7 +982,7 @@ class VirtuosoGame {
             const y = tile.y;
             const h = tile.height;
 
-            if (y + h < -50 || y > this.height + 50) return; // offscreen cull
+            if (y + h < -50 || y > this.height + 50) return;
 
             this.ctx.save();
 
@@ -998,7 +1004,6 @@ class VirtuosoGame {
         } else if (tile.state === 'missed') {
             this.ctx.fillStyle = 'rgba(239, 68, 68, 0.65)';
         } else if (tile.isGold) {
-            // Gold Maestro Tile
             const grad = this.ctx.createLinearGradient(x, y, x + w, y + h);
             grad.addColorStop(0, '#ffd700');
             grad.addColorStop(0.5, '#ffa500');
@@ -1007,7 +1012,6 @@ class VirtuosoGame {
             this.ctx.shadowColor = 'rgba(255, 215, 0, 0.7)';
             this.ctx.shadowBlur = 18;
         } else {
-            // Theme-aware Tile Gradient
             const grad = this.ctx.createLinearGradient(x, y, x, y + h);
             grad.addColorStop(0, palette.tileBg[0]);
             grad.addColorStop(0.5, palette.tileBg[1]);
@@ -1019,25 +1023,22 @@ class VirtuosoGame {
 
         this._roundRect(this.ctx, x, y, w, h, radius, true, false);
 
-        // Tile inner border
         this.ctx.shadowBlur = 0;
         this.ctx.strokeStyle = tile.isGold ? '#ffffff' : palette.tileBorder;
         this.ctx.lineWidth = tile.isGold ? 2 : 1;
         this._roundRect(this.ctx, x, y, w, h, radius, false, true);
 
-        // START tile label or music watermark inside tile
         if (tile.isStart && this.currentState === this.STATE.READY) {
-            // Pulsing START text
-            const pulse = 1 + Math.sin(performance.now() * 0.008) * 0.1;
+            const pulse = 1 + Math.sin(performance.now() * 0.007) * 0.12;
             this.ctx.save();
             this.ctx.translate(x + w / 2, y + h / 2);
             this.ctx.scale(pulse, pulse);
             this.ctx.fillStyle = '#ffffff';
-            this.ctx.font = '800 17px sans-serif';
+            this.ctx.font = '800 16px sans-serif';
             this.ctx.textAlign = 'center';
             this.ctx.textBaseline = 'middle';
             this.ctx.shadowColor = palette.accent;
-            this.ctx.shadowBlur = 15;
+            this.ctx.shadowBlur = 14;
             this.ctx.fillText('START', 0, 0);
             this.ctx.restore();
         } else {
@@ -1070,7 +1071,6 @@ class VirtuosoGame {
         this.ctx.fillStyle = grad;
         this._roundRect(this.ctx, x, y, w, h, radius, true, false);
 
-        // Hold beam center glowing trace
         this.ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
         this.ctx.lineWidth = 3;
         this.ctx.beginPath();
@@ -1078,11 +1078,34 @@ class VirtuosoGame {
         this.ctx.lineTo(x + w / 2, y + h - 10);
         this.ctx.stroke();
 
-        // Hold label at bottom
         this.ctx.fillStyle = '#ffffff';
         this.ctx.font = 'bold 11px sans-serif';
         this.ctx.textAlign = 'center';
         this.ctx.fillText('HOLD', x + w / 2, y + h - 18);
+    }
+
+    _renderReadyPrompt(palette) {
+        const promptY = this.judgmentLineY - this.standardTileHeight - 45;
+        const bounce = Math.sin(performance.now() * 0.006) * 5;
+
+        this.ctx.save();
+        this.ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+        this.ctx.strokeStyle = palette.accent;
+        this.ctx.lineWidth = 1;
+
+        const w = 240;
+        const h = 32;
+        const x = (this.width - w) / 2;
+        const y = promptY + bounce;
+
+        this._roundRect(this.ctx, x, y, w, h, 16, true, true);
+
+        this.ctx.fillStyle = '#ffffff';
+        this.ctx.font = '700 13px sans-serif';
+        this.ctx.textAlign = 'center';
+        this.ctx.textBaseline = 'middle';
+        this.ctx.fillText('👆 Tap START tile to begin', this.width / 2, y + h / 2);
+        this.ctx.restore();
     }
 
     _roundRect(ctx, x, y, width, height, radius, fill, stroke) {
@@ -1105,7 +1128,7 @@ class VirtuosoGame {
         this.laneRipples.forEach(rip => {
             const centerX = rip.lane * this.laneWidth + this.laneWidth / 2;
             this.ctx.save();
-            this.ctx.strokeStyle = `${palette.accent.replace(')', `, ${rip.alpha})`)}`;
+            this.ctx.strokeStyle = `rgba(${palette.accentRgb}, ${Math.max(0, Math.min(1, rip.alpha))})`;
             this.ctx.lineWidth = 3;
             this.ctx.beginPath();
             this.ctx.arc(centerX, rip.y, rip.radius, 0, Math.PI * 2);
@@ -1142,10 +1165,6 @@ class VirtuosoGame {
             this.ctx.restore();
         });
     }
-
-    // ==========================================
-    // Visual Effects Helpers
-    // ==========================================
 
     _spawnHitParticles(lane, y, isGold, count = 12) {
         const centerX = lane * this.laneWidth + this.laneWidth / 2;
@@ -1184,7 +1203,7 @@ class VirtuosoGame {
         const badge = document.getElementById('hud-combo');
         if (!badge) return;
         badge.classList.remove('punch');
-        void badge.offsetWidth; // trigger reflow
+        void badge.offsetWidth;
         badge.classList.add('punch');
     }
 
@@ -1198,27 +1217,20 @@ class VirtuosoGame {
             comboEl.style.display = this.combo > 1 ? 'block' : 'none';
         }
 
-        // Progress bar
         const fillEl = document.getElementById('hud-progress-fill');
         if (fillEl && !this.isEndlessMode && this.totalNotesInSong > 0) {
             const pct = Math.min(100, Math.round((this.completedNotesCount / this.totalNotesInSong) * 100));
             fillEl.style.width = `${pct}%`;
 
-            // Star markers
             document.getElementById('star-mark-1')?.classList.toggle('active', pct >= 30);
             document.getElementById('star-mark-2')?.classList.toggle('active', pct >= 70);
             document.getElementById('star-mark-3')?.classList.toggle('active', pct >= 100);
         }
     }
 
-    // ==========================================
-    // Modals: Game Over & Victory
-    // ==========================================
-
     _showGameOver(reason) {
         this.currentState = this.STATE.GAMEOVER;
 
-        // Save High Score
         const songKey = this.isEndlessMode ? 'endless' : this.currentSong.id;
         const prevHS = parseInt(localStorage.getItem(`virtuoso_hs_${songKey}`) || '0', 10);
         if (this.score > prevHS) {
@@ -1242,7 +1254,6 @@ class VirtuosoGame {
         this.currentState = this.STATE.VICTORY;
         window.audioEngine.playVictoryFanfare();
 
-        // Calculate accuracy
         const totalHits = this.perfectCount + this.greatCount + this.goodCount + this.missCount;
         const accuracy = totalHits > 0 
             ? Math.round(((this.perfectCount * 1.0 + this.greatCount * 0.75 + this.goodCount * 0.5) / totalHits) * 100) 
@@ -1256,7 +1267,6 @@ class VirtuosoGame {
         if (accuracy >= 90) rating = 'S';
         if (accuracy >= 98 && this.missCount === 0) rating = 'S+ Maestro';
 
-        // Save High Score & Stars
         const songKey = this.currentSong.id;
         const prevHS = parseInt(localStorage.getItem(`virtuoso_hs_${songKey}`) || '0', 10);
         if (this.score > prevHS) {
@@ -1274,7 +1284,6 @@ class VirtuosoGame {
         document.getElementById('victory-maxcombo').textContent = this.maxCombo;
         document.getElementById('victory-rating').textContent = rating;
 
-        // Confetti burst for victory
         for (let i = 0; i < 4; i++) {
             this._spawnHitParticles(i, this.height * 0.5, true, 20);
         }
@@ -1283,7 +1292,6 @@ class VirtuosoGame {
     }
 }
 
-// Instantiate game upon window load
 window.addEventListener('DOMContentLoaded', () => {
     window.game = new VirtuosoGame();
 });
