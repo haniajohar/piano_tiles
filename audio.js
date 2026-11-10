@@ -334,6 +334,43 @@ class PianoAudioEngine {
     }
 
     /**
+     * Plays a sparkling star unlock chime
+     */
+    playStarChime() {
+        if (this.isMuted) return;
+        ['E6', 'G#6', 'B6'].forEach((note, idx) => {
+            setTimeout(() => {
+                this.playNote(note, 0.8, 0.7);
+            }, idx * 60);
+        });
+    }
+
+    /**
+     * Plays a short preview snippet of a song
+     */
+    playSongPreview(notes) {
+        if (this.isMuted || !notes || notes.length === 0) return;
+        this.stopPreview();
+
+        const previewNotes = notes.slice(0, 6);
+        this._previewTimeouts = [];
+
+        previewNotes.forEach((n, idx) => {
+            const tid = setTimeout(() => {
+                this.playNote(n.note, 0.9, 0.8);
+            }, idx * 160);
+            this._previewTimeouts.push(tid);
+        });
+    }
+
+    stopPreview() {
+        if (this._previewTimeouts) {
+            this._previewTimeouts.forEach(tid => clearTimeout(tid));
+            this._previewTimeouts = [];
+        }
+    }
+
+    /**
      * Set master volume (0.0 to 1.0)
      */
     setVolume(vol) {
